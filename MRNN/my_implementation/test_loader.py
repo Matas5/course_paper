@@ -2,13 +2,21 @@
 from physionet_loader import load_dataset, FEATURES
 import numpy as np
 
+import time
+
 directories = [
   "../../dataset/original_dataset/set-a",
   "../../dataset/original_dataset/set-b",
   "../../dataset/original_dataset/set-c"
 ]
 
+start = time.time()
+
 data, patient_ids = load_dataset(directories)
+
+end = time.time()
+
+print("Time it took to load the datase ", end - start, " seconds")
 
 print("Shape:", data.shape)
 print("Data type:", data.dtype)

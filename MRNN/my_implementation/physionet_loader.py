@@ -82,7 +82,7 @@ def load_patient(file_path, interval_size=60, keep_measurement="last"):
     return df.to_numpy(dtype=np.float32)
 
 
-def load_dataset(directories):
+def load_dataset(directories, interval_size=60, keep_measurement="last"): # sutvarkyti cia, kad veiktu interval size ir "last"
 
   patients = []
   patient_ids = []
@@ -91,7 +91,7 @@ def load_dataset(directories):
     files = sorted(Path(directory).glob("*.txt"))
     # patient ID is the file name
     for file in files:
-      patients.append(load_patient(file))
+      patients.append(load_patient(file, interval_size, keep_measurement))
       patient_ids.append(file.stem)
 
   # combines into a three dimensional array
