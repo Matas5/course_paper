@@ -15,11 +15,11 @@ FEATURES = [
     "Creatinine", "ALP"
 ]
 
-NUM_HOURS = 48
-
 # expected output tensor: (4000, 48, 35) (number of patients, number of hours per patient, number of variables/streams)
 
-def load_patient(file_path):
+# default arguments are one hour intervals and the kept measurement is "last"
+# larger intervals reduce sparcity, but sacrifice temporal information
+def load_patient(file_path, interval_size=60, keep_measurement="last"):
 
     df = pd.read_csv(file_path)
 
@@ -33,14 +33,13 @@ def load_patient(file_path):
     df["Minutes"] = hours * 60 + minutes
 
     # do the same for hours (round)
-    df["Hour"] = df["Minutes"] // 60
-    
-    # there is posibility to experiment with different time intervals, not just hours, some measurements are more abundant than one hour.
-    # df["Interval"] = df["Minutes"] // interval size
+    df["Hour"] = df["Minutes"] // interval_size
+
+    num_intervals = 48 * 60 // interval_size
 
     # Keep selected features and hours. May be moot, but we do it just for safety.
     df = df[df["Parameter"].isin(FEATURES)]
-    df = df[df["Hour"].between(0, NUM_HOURS - 1)]
+    df = df[df["Hour"].between(0, num_intervals - 1)]
 
     # Replace missing-value indicators with NaN (most of them don't have -1, but are just missing from the dataset, but this cleans up the few that exist)
     df["Value"] = df["Value"].replace(-1, np.nan)
@@ -49,11 +48,22 @@ def load_patient(file_path):
     df = df.sort_values("Minutes", kind="stable")
 
     # Keep the last measurement per variable per hour. 
-    df = df.drop_duplicates(
-        subset=["Hour", "Parameter"],
-        keep="last"
-    )
-    # there is value in trying to experiment with keeping the first or the mean measurement of the hour/interval. 
+    if keep_measurement in ("first", "last"):
+        df = df.drop_duplicates(
+            subset=["Hour", "Parameter"],
+            keep=keep_measurement
+        )
+    
+    elif keep_measurement == "mean":
+        df = df.groupby(
+            ["Hour", "Parameter"],
+            as_index=False
+        )["Value"].mean()
+    
+    else:
+        raise ValueError(
+            "keep_measurement must be 'first', 'last', or 'mean'"
+        )
 
     # Convert from long to wide format. Automatically inserts NaN where a measurement is not available
     df = df.pivot(
@@ -64,7 +74,7 @@ def load_patient(file_path):
 
     # Ensure every patient has the same dimensions. Insert NaN where missing.
     df = df.reindex(
-        index=range(NUM_HOURS),
+        index=range(num_intervals),
         columns=FEATURES
     )
 
