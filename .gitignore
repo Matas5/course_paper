@@ -26,3 +26,6 @@ outputs/
 
 # Jupyter Notebook checkpoints
 .ipynb_checkpoints/
+
+# my Todo list
+backlog
