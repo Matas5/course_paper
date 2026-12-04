@@ -98,3 +98,7 @@ def load_dataset(directories, interval_size=60, keep_measurement="last"): # sutv
   data = np.stack(patients, axis=0)
 
   return data, patient_ids
+
+
+def create_observation_mask(data):
+    return (~np.isnan(data))
