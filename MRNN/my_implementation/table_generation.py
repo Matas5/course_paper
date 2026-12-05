@@ -1,4 +1,6 @@
 
+from physionet_loader import load_dataset
+
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -63,4 +65,29 @@ def RawMeasurementStatistics(directories, features):
   return statistics
 
 
+def DiscretizationStatistics(directories, interval_sizes):
+  statistics = []
 
+  for interval_size in interval_sizes:
+    data, patient_ids = load_dataset(
+      directories,
+      interval_size,
+      "last"
+    )
+
+    missing_ratio = np.isnan(data).mean()
+
+    statistics.append({
+      "Bin size (min)": interval_size,
+      "Time steps": data.shape[1],
+      "Entries per patient": data.shape[1] * data.shape[2],
+      "Missingness (%)": missing_ratio * 100
+    })
+
+    print(
+      f"Bin size: {interval_size:3} min | "
+      f"Shape: {data.shape} | "
+      f"Missingness: {missing_ratio:.2%}"
+    )
+
+  return pd.DataFrame(statistics)
