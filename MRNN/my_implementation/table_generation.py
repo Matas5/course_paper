@@ -1,6 +1,9 @@
+
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
+from physionet_cleaning import CleanDataset
 
 NUM_MINUTES = 48 * 60 
 
@@ -262,3 +265,34 @@ def VariableMissingnessStatistics(data, features):
   ).reset_index(drop=True)
 
   return statistics
+
+# Calculates the effect of data cleaning
+def CleaningStatistics(data, features):
+
+  cleaned_data, statistics = CleanDataset(data, features)
+
+  # Count existing measurements before cleaning
+  existing_counts = (
+    ~np.isnan(data) & (data != -1)
+  ).sum(axis=(0, 1))
+
+  # Calculate percentage of existing measurements removed
+  statistics["Removed (%)"] = np.divide(
+    statistics["Removed"].to_numpy(),
+    existing_counts,
+    out=np.zeros(len(features), dtype=float),
+    where=existing_counts > 0
+  ) * 100
+
+  # Include only variables affected by cleaning
+  statistics = statistics[
+    (statistics["Corrected"] > 0)
+    | (statistics["Removed"] > 0)
+  ].reset_index(drop=True)
+
+  statistics = statistics.sort_values(
+      by="Removed (%)",
+      ascending=False
+    ).reset_index(drop=True)
+
+  return statistics   

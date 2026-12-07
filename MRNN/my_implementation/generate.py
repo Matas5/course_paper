@@ -1,13 +1,13 @@
 import argparse
 
 from physionet_loader import FEATURES
-
 from table_generation import (
-  SaveTable,
+  CleaningStatistics,
   CollectMeasurementCounts,
-  RawMeasurementStatistics,
   DiscretizationStatistics,
-  VariableMissingnessStatistics
+  RawMeasurementStatistics,
+  SaveTable,
+  VariableMissingnessStatistics,
 )
 
 DIRECTORIES = [
@@ -26,7 +26,7 @@ def main():
   parser.add_argument(
     "tables",
     nargs="+", # allows multiple arguments after the name of the file
-    choices=["measurements", "discretization", "missingness"]
+    choices=["measurements", "discretization", "missingness", "cleaning"]
   )
 
   tables = parser.parse_args().tables
@@ -51,6 +51,9 @@ def main():
     statistics = VariableMissingnessStatistics(data, FEATURES)
     SaveTable(statistics, "variable_missingness")
 
+  if "cleaning" in tables:
+      statistics = CleaningStatistics(data, FEATURES)
+      SaveTable(statistics, "cleaning_statistics")
 
 if __name__ == "__main__":
   main()

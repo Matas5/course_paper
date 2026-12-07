@@ -1,6 +1,7 @@
 
 import numpy as np
 
+
 # if no parameters are provided the function calculates them from the data, otherwise it just normalizes the data. 
 # each feature normalized independently, the resulting values are between (0, 1)
 def MinMaxNormalization(data, parameters=None): 
