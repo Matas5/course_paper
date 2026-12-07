@@ -1,49 +1,183 @@
-
-from physionet_loader import load_dataset
-
 from pathlib import Path
 import numpy as np
 import pandas as pd
 
+NUM_MINUTES = 48 * 60 
 
-def RawMeasurementStatistics(directories, features):
 
-  # will store one NumPy array per patient, with the count of measurements for each variable
-  patient_counts = []
+# Saves tables in LaTeX and CSV format and prints them
+def SaveTable(statistics, filename):
+  # outputs to /table_results
+  output_dir = Path("table_results")
+  output_dir.mkdir(parents=True, exist_ok=True)
 
+  # converts Pandas DataFrame to Latex table code
+  statistics.to_latex(
+    output_dir / f"{filename}.tex",
+    index=False,
+    float_format="%.2f",
+    escape=True
+  )
+
+  # converts the DataFrame to a csv file for better viewing in the editor
+  statistics.to_csv(
+    output_dir / f"{filename}.csv",
+    index=False,
+    float_format="%.2f"
+  )
+
+  # formats a string to print it to terminal
+  print(statistics.to_string(
+    index=False,
+    float_format="%.2f"
+  ))
+
+  # prints out what it's saved 
+  print(f"\nSaved: {output_dir / filename}.tex")
+  print(f"Saved: {output_dir / filename}.csv")
+
+
+# Counts how many measurements exist for each variable
+def CountMeasurements(df, features):
+  # df["value"].notna() - returns a boolean series which we use to filter the given datframe
+  df = df[df["Value"].notna()]
+  df = df[df["Value"] != -1]
+
+  # counts how many times a unique value appears
+  counts = df["Parameter"].value_counts()
+
+  # for features that were not present in the patient, fills them with 0 and adds them to the array
+  counts = counts.reindex(features, fill_value=0)
+
+  return counts.to_numpy()
+
+
+# Shared data parsing function for all three tables
+# features - variables to include
+# interval_sizes - array of discretization intervals to test and include in the table
+# include_raw - whether to calculate raw measurement counts
+# value_interval - interval size for which to retain actual measurement values
+def CollectMeasurementCounts(
+  directories,
+  features,
+  interval_sizes,
+  include_raw=False,
+  value_interval=None
+):
+  # will contain measurement counts for each feature per patient
+  raw_counts = []
+
+  # will contain discretized measurement matrix per patient
+  patient_values = []
+
+  # creates a dictionary for each interval size with the size of the interval as the name and an array as a place to store measurement counts 
+  interval_counts = {
+    size: [] for size in interval_sizes
+  }
+
+  # we're being very careful here, god forbid something breaks it has to be divisible 
+  for size in interval_sizes:
+    if size <= 0 or NUM_MINUTES % size != 0:
+      raise ValueError(f"Invalid interval size: {size}")
+
+  # processing all the files in the directories
   for directory in directories:
     files = sorted(Path(directory).glob("*.txt"))
 
+    if not files:
+      raise FileNotFoundError(
+        f"No patient files found in {directory}"
+      )
+
+    print(f"Processing {directory}: {len(files)} patients")
+
     for file in files:
+
+      # doing the same stuff as in physionet_loader.py 
       df = pd.read_csv(file)
 
       time = df["Time"].str.split(":", expand=True)
-      
+
       df["Minutes"] = (
         time[0].astype(int) * 60
         + time[1].astype(int)
       )
-      # only includes the data that we actually used (up to 48 hours). May change if I change the interval size. 
-      df = df[df["Minutes"].between(0, 2879)]
 
-      # only selects variables that are in "features"
+      # the time range is from 00:00 to 47:59 
+      df = df[df["Minutes"].between(0, NUM_MINUTES - 1)]
       df = df[df["Parameter"].isin(features)]
 
-      # Excludes NaN and negative values
-      df = df[df["Value"].notna()]
-      df = df[df["Value"] != -1]
+      # calculate raw measurement counts before aggregation
+      if include_raw:
+        raw_counts.append(
+          CountMeasurements(df, features)
+        )
 
-      # counts the count of each variable
-      counts = df["Parameter"].value_counts()
+      # Sort chronologically before aggregation
+      # "stable" keeps order the same as original if it was taken on the same minute
+      df = df.sort_values("Minutes", kind="stable")
 
-      # includes variables that had a count of 0
-      counts = counts.reindex(features, fill_value=0)
+      for size in interval_sizes:
+        # creates different sized bins
+        binned = df.assign(
+          Interval=df["Minutes"] // size
+        )
+        
+        # aggregates variables into the bins
+        binned = binned.drop_duplicates(
+          subset=["Interval", "Parameter"],
+          keep="last"
+        )
 
-      patient_counts.append(counts.to_numpy())
+        # counts the measurements after discritization
+        interval_counts[size].append(
+          CountMeasurements(binned, features)
+        )
 
-  # combines the patients into one array
-  counts = np.stack(patient_counts, axis=0)
+        # Retain actual aggregated values for our value_interval
+        if size == value_interval:
+          values = binned.copy()
+          values["Value"] = values["Value"].replace(-1, np.nan)
 
+          # pivots the table 
+          values = values.pivot(
+            index="Interval",
+            columns="Parameter",
+            values="Value"
+          )
+
+          # makes the shape of each patient the same
+          values = values.reindex(
+            index=range(NUM_MINUTES // size),
+            columns=features
+          )
+          # converts to numpy array
+          patient_values.append(
+            values.to_numpy(dtype=np.float32)
+          )
+
+  # Combine raw measurement counts
+  raw_counts = (
+    np.stack(raw_counts, axis=0)
+    if include_raw else None
+  )
+
+  # Combine observation counts for each bin size
+  interval_counts = {
+    size: np.stack(counts, axis=0)
+    for size, counts in interval_counts.items()
+  }
+
+  # Combine actual patient measurements
+  data = (
+    np.stack(patient_values, axis=0)
+    if patient_values else None
+  )
+
+  return raw_counts, interval_counts, data
+
+
+def RawMeasurementStatistics(counts, features):
   print("Patients processed:", counts.shape[0])
   print("Variables:", counts.shape[1])
 
@@ -54,7 +188,7 @@ def RawMeasurementStatistics(directories, features):
     "Median": np.median(counts, axis=0),
     "Min": np.min(counts, axis=0),
     "Max": np.max(counts, axis=0),
-    #"Total": np.sum(counts, axis=0)
+    # "Total": np.sum(counts, axis=0)
   })
 
   statistics = statistics.sort_values(
@@ -65,29 +199,66 @@ def RawMeasurementStatistics(directories, features):
   return statistics
 
 
-def DiscretizationStatistics(directories, interval_sizes):
+def DiscretizationStatistics(interval_counts):
   statistics = []
 
-  for interval_size in interval_sizes:
-    data, patient_ids = load_dataset(
-      directories,
-      interval_size,
-      "last"
+  for size, counts in sorted(interval_counts.items()):
+    num_intervals = NUM_MINUTES // size
+
+    # calculates total possible entries
+    total_entries = (
+      counts.shape[0]
+      * num_intervals
+      * counts.shape[1]
+    )
+    
+    observed_entries = np.sum(counts)
+
+    # calculates the missing ratio
+    missing_ratio = (
+      1 - observed_entries / total_entries
     )
 
-    missing_ratio = np.isnan(data).mean()
-
     statistics.append({
-      "Bin size (min)": interval_size,
-      "Time steps": data.shape[1],
-      "Entries per patient": data.shape[1] * data.shape[2],
+      "Bin size (min)": size,
+      "Time steps": num_intervals,
+      "Entries per patient": num_intervals * counts.shape[1],
       "Missingness (%)": missing_ratio * 100
     })
 
-    print(
-      f"Bin size: {interval_size:3} min | "
-      f"Shape: {data.shape} | "
-      f"Missingness: {missing_ratio:.2%}"
-    )
-
   return pd.DataFrame(statistics)
+
+
+def VariableMissingnessStatistics(data, features):
+
+  # Calculate mean and standard deviation
+  mean = np.nanmean(data, axis=(0, 1))
+  std = np.nanstd(data, axis=(0, 1))
+
+  # Calculate coefficient of variation
+  cv = np.divide(
+    std,
+    mean,
+    out=np.full_like(std, np.nan),
+    where=mean > 0
+  ) * 100
+
+  statistics = pd.DataFrame({
+    "Variable": features,
+    "Missing (%)": np.isnan(data).mean(axis=(0, 1)) * 100,
+    "Min": np.nanmin(data, axis=(0, 1)),
+    "Max": np.nanmax(data, axis=(0, 1)),
+    # "P1": np.nanpercentile(data, 1, axis=(0, 1)),
+    "Mean": mean, 
+    "Median": np.nanmedian(data, axis=(0, 1)),
+    # "P99": np.nanpercentile(data, 99, axis=(0, 1)),
+    "SD": std, 
+    "CV (%)": cv  
+  })
+
+  statistics = statistics.sort_values(
+    by="Missing (%)",
+    ascending=False
+  ).reset_index(drop=True)
+
+  return statistics

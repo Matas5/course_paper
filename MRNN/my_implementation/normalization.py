@@ -28,6 +28,7 @@ def MinMaxNormalization(data, parameters=None):
 
   return normalized_data, parameters
 
+# reverses the normalization
 def InverseMinMaxNormalization(data, parameters):
   return data * parameters["scale"] + parameters["min"]
 
@@ -54,5 +55,6 @@ def ZScoreNormalization(data, parameters=None):
 
   return normalized_data, parameters
 
+# reverses normalization
 def InverseZScoreNormalization(data, parameters):
   return data * parameters["std"] + parameters["mean"]

@@ -82,7 +82,7 @@ def load_patient(file_path, interval_size=60, keep_measurement="last"):
     return df.to_numpy(dtype=np.float32)
 
 
-def load_dataset(directories, interval_size=60, keep_measurement="last"): # sutvarkyti cia, kad veiktu interval size ir "last"
+def load_dataset(directories, interval_size=60, keep_measurement="last"):
 
   patients = []
   patient_ids = []
@@ -99,6 +99,6 @@ def load_dataset(directories, interval_size=60, keep_measurement="last"): # sutv
 
   return data, patient_ids
 
-
+# boolean observation mask 
 def create_observation_mask(data):
-    return (~np.isnan(data))
+    return (~np.isnan(data)).astype(int)

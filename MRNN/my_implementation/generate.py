@@ -1,66 +1,56 @@
+import argparse
 
-from table_generation import *
 from physionet_loader import FEATURES
 
-directories = [
+from table_generation import (
+  SaveTable,
+  CollectMeasurementCounts,
+  RawMeasurementStatistics,
+  DiscretizationStatistics,
+  VariableMissingnessStatistics
+)
+
+DIRECTORIES = [
   "../../dataset/original_dataset/set-a",
   "../../dataset/original_dataset/set-b",
   "../../dataset/original_dataset/set-c"
 ]
 
-# RawMeasurementStatistics table
-statistics = RawMeasurementStatistics(directories, FEATURES)
+INTERVAL_SIZES = [5, 15, 30, 60, 120, 240]
+DEFAULT_INTERVAL = 60
 
-print(statistics.to_string(
-    index=False,
-    float_format="%.2f"
-))
 
-from pathlib import Path
+def main():
+  parser = argparse.ArgumentParser()
 
-output_dir = Path("table_results")
-output_dir.mkdir(parents=True, exist_ok=True)
+  parser.add_argument(
+    "tables",
+    nargs="+", # allows multiple arguments after the name of the file
+    choices=["measurements", "discretization", "missingness"]
+  )
 
-statistics.to_latex(
-  output_dir / "measurement_statistics.tex",
-  index=False,
-  float_format="%.2f",
-  escape=True
-)
+  tables = parser.parse_args().tables
 
-statistics.to_csv(
-  output_dir / "measurement_statistics.csv",
-  index=False,
-  float_format="%.2f"
-)
+  raw_counts, interval_counts, data = CollectMeasurementCounts(
+    DIRECTORIES,
+    FEATURES,
+    INTERVAL_SIZES,
+    include_raw=True,
+    value_interval=DEFAULT_INTERVAL
+  )
 
-### DiscretizationStatistics table
+  if "measurements" in tables:
+    statistics = RawMeasurementStatistics(raw_counts, FEATURES)
+    SaveTable(statistics, "measurement_statistics")
 
-interval_sizes = [5, 15, 30, 60, 120, 240]
+  if "discretization" in tables:
+    statistics = DiscretizationStatistics(interval_counts)
+    SaveTable(statistics, "discretization_statistics")
 
-statistics = DiscretizationStatistics(
-  directories,
-  interval_sizes
-)
+  if "missingness" in tables:
+    statistics = VariableMissingnessStatistics(data, FEATURES)
+    SaveTable(statistics, "variable_missingness")
 
-print(statistics.to_string(
-  index=False,
-  float_format="%.2f"
-))
 
-output_dir = Path("table_results")
-output_dir.mkdir(parents=True, exist_ok=True)
-
-statistics.to_latex(
-  output_dir / "discretization_statistics.tex",      
-  index=False,
-  float_format="%.2f",
-  escape=True
-)
-
-statistics.to_csv(
-  output_dir / "discretization_statistics.csv",      
-  index=False,
-  float_format="%.2f",
-)
-
+if __name__ == "__main__":
+  main()
