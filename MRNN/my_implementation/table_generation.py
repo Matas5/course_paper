@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from physionet_cleaning import CleanDataset
+from physionet_cleaning import CleanDataset, CleanMeasurements
 
 NUM_MINUTES = 48 * 60 
 
@@ -65,7 +65,8 @@ def CollectMeasurementCounts(
   features,
   interval_sizes,
   include_raw=False,
-  value_interval=None
+  value_interval=None,
+  clean=False
 ):
   # will contain measurement counts for each feature per patient
   raw_counts = []
@@ -109,6 +110,14 @@ def CollectMeasurementCounts(
       # the time range is from 00:00 to 47:59 
       df = df[df["Minutes"].between(0, NUM_MINUTES - 1)]
       df = df[df["Parameter"].isin(features)]
+
+      # cleans the measurements if the flag is present 
+      if clean:
+        df = CleanMeasurements(df)
+
+      # aggregation will select the last VALID measurement
+      df = df[df["Value"].notna()]
+      df = df[df["Value"] != -1]
 
       # calculate raw measurement counts before aggregation
       if include_raw:

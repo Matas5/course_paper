@@ -102,3 +102,60 @@ def CleanDataset(data, features):
   cleaning_report = pd.DataFrame(cleaning_report)
 
   return cleaned_data, cleaning_report
+
+
+def CleanValues(values, feature):
+  values = values.astype(float, copy=True)
+
+  values[values == -1] = np.nan
+
+  # Correction rules
+  if feature == "PaCO2":
+    mask = (values >= 1) & (values < 10)
+    values[mask] *= 10
+
+  elif feature == "PaO2":
+    mask = (values >= 1) & (values < 20)
+    values[mask] *= 10
+
+  elif feature == "pH":
+    mask = (values > 0.65) & (values < 0.8)
+    values[mask] *= 10
+
+    mask = (values > 65) & (values < 80)
+    values[mask] *= 0.1
+
+    mask = (values > 650) & (values < 800)
+    values[mask] *= 0.01
+
+  elif feature == "Temp":
+    mask = (values > 95) & (values < 113)
+    values[mask] = (values[mask] - 32) * 5 / 9
+
+  # Removal rules
+  if feature in REMOVAL_RULES:
+    lower, upper = REMOVAL_RULES[feature]
+
+    if lower is not None:
+      values[values < lower] = np.nan
+
+    if upper is not None:
+      values[values > upper] = np.nan
+
+  return values
+
+
+def CleanMeasurements(df):
+  df = df.copy()
+
+  df["Value"] = df["Value"].astype(float)
+
+  for feature in df["Parameter"].unique():
+    mask = df["Parameter"] == feature
+
+    df.loc[mask, "Value"] = CleanValues(
+      df.loc[mask, "Value"].to_numpy(),
+      feature
+    )
+
+  return df

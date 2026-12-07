@@ -29,31 +29,43 @@ def main():
     choices=["measurements", "discretization", "missingness", "cleaning"]
   )
 
-  tables = parser.parse_args().tables
+  # adds ability to add the flag "cleaned"
+  parser.add_argument(
+    "--cleaned",
+    action="store_true",
+    help="Generate statistics on cleaned measurements"
+  )
+
+  # parses the tables needed and the arguments
+  args = parser.parse_args()
+  tables = args.tables
+
+  suffix = "_cleaned" if args.cleaned else ""
 
   raw_counts, interval_counts, data = CollectMeasurementCounts(
     DIRECTORIES,
     FEATURES,
     INTERVAL_SIZES,
     include_raw=True,
-    value_interval=DEFAULT_INTERVAL
+    value_interval=DEFAULT_INTERVAL,
+    clean=args.cleaned
   )
 
   if "measurements" in tables:
     statistics = RawMeasurementStatistics(raw_counts, FEATURES)
-    SaveTable(statistics, "measurement_statistics")
+    SaveTable(statistics, f"measurement_statistics{suffix}")
 
   if "discretization" in tables:
     statistics = DiscretizationStatistics(interval_counts)
-    SaveTable(statistics, "discretization_statistics")
+    SaveTable(statistics, f"discretization_statistics{suffix}")
 
   if "missingness" in tables:
     statistics = VariableMissingnessStatistics(data, FEATURES)
-    SaveTable(statistics, "variable_missingness")
+    SaveTable(statistics, f"variable_missingness{suffix}")
 
   if "cleaning" in tables:
-      statistics = CleaningStatistics(data, FEATURES)
-      SaveTable(statistics, "cleaning_statistics")
+    statistics = CleaningStatistics(data, FEATURES)
+    SaveTable(statistics, "cleaning_statistics")
 
 if __name__ == "__main__":
   main()
