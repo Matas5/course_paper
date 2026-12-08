@@ -52,13 +52,16 @@ def main():
 
   suffix = "_cleaned" if args.cleaned else ""
 
+  cleaning_counts = [] if "cleaning" in tables else None
+
   raw_counts, interval_counts, data = CollectMeasurementCounts(
     DIRECTORIES,
     FEATURES,
     INTERVAL_SIZES,
     include_raw=True,
     value_interval=DEFAULT_INTERVAL,
-    clean=args.cleaned
+    clean=args.cleaned,
+    cleaning_counts=cleaning_counts
   )
 
   if "measurements" in tables:
@@ -74,7 +77,7 @@ def main():
     SaveTable(statistics, f"variable_missingness{suffix}")
 
   if "cleaning" in tables:
-    statistics = CleaningStatistics(data, FEATURES)
+    statistics = CleaningStatistics(cleaning_counts, FEATURES)
     SaveTable(statistics, "cleaning_statistics")
 
 if __name__ == "__main__":

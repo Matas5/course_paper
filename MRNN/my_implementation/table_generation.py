@@ -66,7 +66,8 @@ def CollectMeasurementCounts(
   interval_sizes,
   include_raw=False,
   value_interval=None,
-  clean=False
+  clean=False,
+  cleaning_counts=None
 ):
   # will contain measurement counts for each feature per patient
   raw_counts = []
@@ -111,9 +112,37 @@ def CollectMeasurementCounts(
       df = df[df["Minutes"].between(0, NUM_MINUTES - 1)]
       df = df[df["Parameter"].isin(features)]
 
-      # cleans the measurements if the flag is present 
-      if clean:
-        df = CleanMeasurements(df)
+      # Clean raw measurements and optionally collect cleaning statistics
+      if clean or cleaning_counts is not None:
+      
+        cleaned_df = CleanMeasurements(df)
+      
+        if cleaning_counts is not None:
+      
+          original = df["Value"].astype(float)
+          cleaned = cleaned_df["Value"]
+      
+          # Originally observed measurements
+          observed = original.notna() & (original != -1)
+      
+          # Measurements that were corrected and retained
+          corrected = (
+            observed
+            & cleaned.notna()
+            & (original != cleaned)
+          )
+      
+          # Measurements that were removed
+          removed = observed & cleaned.isna()
+      
+          cleaning_counts.append([
+            CountMeasurements(df[observed], features),
+            CountMeasurements(df[corrected], features),
+            CountMeasurements(df[removed], features)
+          ])
+      
+        if clean:
+          df = cleaned_df
 
       # aggregation will select the last VALID measurement
       df = df[df["Value"].notna()]
@@ -276,18 +305,23 @@ def VariableMissingnessStatistics(data, features):
   return statistics
 
 # Calculates the effect of data cleaning
-def CleaningStatistics(data, features):
+def CleaningStatistics(cleaning_counts, features):
 
-  cleaned_data, statistics = CleanDataset(data, features)
+  # Sum measurement counts across all patients
+  existing_counts, corrected_counts, removed_counts = np.sum(
+    cleaning_counts,
+    axis=0
+  )
 
-  # Count existing measurements before cleaning
-  existing_counts = (
-    ~np.isnan(data) & (data != -1)
-  ).sum(axis=(0, 1))
+  statistics = pd.DataFrame({
+    "Variable": features,
+    "Corrected": corrected_counts,
+    "Removed": removed_counts
+  })
 
   # Calculate percentage of existing measurements removed
   statistics["Removed (%)"] = np.divide(
-    statistics["Removed"].to_numpy(),
+    removed_counts,
     existing_counts,
     out=np.zeros(len(features), dtype=float),
     where=existing_counts > 0
@@ -300,11 +334,11 @@ def CleaningStatistics(data, features):
   ].reset_index(drop=True)
 
   statistics = statistics.sort_values(
-      by="Removed (%)",
-      ascending=False
-    ).reset_index(drop=True)
+    by="Removed (%)",
+    ascending=False
+  ).reset_index(drop=True)
 
-  return statistics   
+  return statistics
 
 # Generates a table of the implemented data cleaning rules
 def CleaningRulesTable(features):
