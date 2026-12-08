@@ -34,6 +34,8 @@ print("Missing entries:", np.isnan(data).sum())
 print("Missing percentage:", np.isnan(data).mean() * 100)
 print("Memory usage (MiB):", data.nbytes / 1024**2)
 
+print(np.isnan(data).all(axis=(1, 2)).sum())
+
 minmax_data, minmax_params = MinMaxNormalization(data)
 zscore_data, zscore_params = ZScoreNormalization(data)
 

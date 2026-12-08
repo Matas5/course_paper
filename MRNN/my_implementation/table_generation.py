@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from physionet_cleaning import CleanDataset, CleanMeasurements
+from physionet_cleaning import REMOVAL_RULES, CleanDataset, CleanMeasurements
 
 NUM_MINUTES = 48 * 60 
 
@@ -32,7 +32,7 @@ def SaveTable(statistics, filename):
   # formats a string to print it to terminal
   print(statistics.to_string(
     index=False,
-    float_format="%.2f"
+    float_format=lambda x: f"{x:.2f}"
   ))
 
   # prints out what it's saved 
@@ -305,3 +305,51 @@ def CleaningStatistics(data, features):
     ).reset_index(drop=True)
 
   return statistics   
+
+# Generates a table of the implemented data cleaning rules
+def CleaningRulesTable(features):
+
+  correction_rules = {
+    "PaCO2": [
+      ("[1, 10)", "Multiply by 10")
+    ],
+    "PaO2": [
+      ("[1, 20)", "Multiply by 10")
+    ],
+    "pH": [
+      ("(0.65, 0.8)", "Multiply by 10"),
+      ("(65, 80)", "Multiply by 0.1"),
+      ("(650, 800)", "Multiply by 0.01")
+    ],
+    "Temp": [
+      ("(95, 113)", "Fahrenheit to Celsius")
+    ]
+  }
+
+  statistics = []
+
+  for feature in sorted(features):
+
+    # Include only variables with cleaning rules
+    if feature not in REMOVAL_RULES and feature not in correction_rules:
+      continue
+
+    lower, upper = REMOVAL_RULES.get(
+      feature, (None, None)
+    )
+
+    corrections = correction_rules.get(
+      feature, [("--", "--")]
+    )
+
+    for interval, operation in corrections:
+
+      statistics.append({
+        "Variable": feature,
+        "Lower bound": lower if lower is not None else "--",
+        "Upper bound": upper if upper is not None else "--",
+        "Correction interval": interval,
+        "Correction": operation
+      })
+
+  return pd.DataFrame(statistics)

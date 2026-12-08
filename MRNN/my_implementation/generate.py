@@ -2,6 +2,7 @@ import argparse
 
 from physionet_loader import FEATURES
 from table_generation import (
+  CleaningRulesTable,
   CleaningStatistics,
   CollectMeasurementCounts,
   DiscretizationStatistics,
@@ -26,7 +27,7 @@ def main():
   parser.add_argument(
     "tables",
     nargs="+", # allows multiple arguments after the name of the file
-    choices=["measurements", "discretization", "missingness", "cleaning"]
+    choices=["measurements", "discretization", "missingness", "cleaning", "cleaning_rules"]
   )
 
   # adds ability to add the flag "cleaned"
@@ -39,6 +40,15 @@ def main():
   # parses the tables needed and the arguments
   args = parser.parse_args()
   tables = args.tables
+
+  # Generate the cleaning rules table
+  if "cleaning_rules" in tables:
+    statistics = CleaningRulesTable(FEATURES)
+    SaveTable(statistics, "cleaning_rules")
+  
+  # No dataset parsing is needed if only rules are requested
+  if all(table == "cleaning_rules" for table in tables):
+    return
 
   suffix = "_cleaned" if args.cleaned else ""
 
@@ -69,3 +79,5 @@ def main():
 
 if __name__ == "__main__":
   main()
+
+
