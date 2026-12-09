@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 from physionet_cleaning import REMOVAL_RULES, CleanDataset, CleanMeasurements
 
-NUM_MINUTES = 48 * 60 
+NUM_MINUTES = 48 * 60
 
 
 # Saves tables in LaTeX and CSV format and prints them
@@ -35,7 +35,7 @@ def SaveTable(statistics, filename):
     float_format=lambda x: f"{x:.2f}"
   ))
 
-  # prints out what it's saved 
+  # prints out what it's saved
   print(f"\nSaved: {output_dir / filename}.tex")
   print(f"Saved: {output_dir / filename}.csv")
 
@@ -75,12 +75,12 @@ def CollectMeasurementCounts(
   # will contain discretized measurement matrix per patient
   patient_values = []
 
-  # creates a dictionary for each interval size with the size of the interval as the name and an array as a place to store measurement counts 
+  # creates a dictionary for each interval size with the size of the interval as the name and an array as a place to store measurement counts
   interval_counts = {
     size: [] for size in interval_sizes
   }
 
-  # we're being very careful here, god forbid something breaks it has to be divisible 
+  # we're being very careful here, god forbid something breaks it has to be divisible
   for size in interval_sizes:
     if size <= 0 or NUM_MINUTES % size != 0:
       raise ValueError(f"Invalid interval size: {size}")
@@ -98,7 +98,7 @@ def CollectMeasurementCounts(
 
     for file in files:
 
-      # doing the same stuff as in physionet_loader.py 
+      # doing the same stuff as in physionet_loader.py
       df = pd.read_csv(file)
 
       time = df["Time"].str.split(":", expand=True)
@@ -108,39 +108,39 @@ def CollectMeasurementCounts(
         + time[1].astype(int)
       )
 
-      # the time range is from 00:00 to 47:59 
+      # the time range is from 00:00 to 47:59
       df = df[df["Minutes"].between(0, NUM_MINUTES - 1)]
       df = df[df["Parameter"].isin(features)]
 
       # Clean raw measurements and optionally collect cleaning statistics
       if clean or cleaning_counts is not None:
-      
+
         cleaned_df = CleanMeasurements(df)
-      
+
         if cleaning_counts is not None:
-      
+
           original = df["Value"].astype(float)
           cleaned = cleaned_df["Value"]
-      
+
           # Originally observed measurements
           observed = original.notna() & (original != -1)
-      
+
           # Measurements that were corrected and retained
           corrected = (
             observed
             & cleaned.notna()
             & (original != cleaned)
           )
-      
+
           # Measurements that were removed
           removed = observed & cleaned.isna()
-      
+
           cleaning_counts.append([
             CountMeasurements(df[observed], features),
             CountMeasurements(df[corrected], features),
             CountMeasurements(df[removed], features)
           ])
-      
+
         if clean:
           df = cleaned_df
 
@@ -163,7 +163,7 @@ def CollectMeasurementCounts(
         binned = df.assign(
           Interval=df["Minutes"] // size
         )
-        
+
         # aggregates variables into the bins
         binned = binned.drop_duplicates(
           subset=["Interval", "Parameter"],
@@ -180,7 +180,7 @@ def CollectMeasurementCounts(
           values = binned.copy()
           values["Value"] = values["Value"].replace(-1, np.nan)
 
-          # pivots the table 
+          # pivots the table
           values = values.pivot(
             index="Interval",
             columns="Parameter",
@@ -226,9 +226,10 @@ def RawMeasurementStatistics(counts, features):
     "Variable": features,
     "Mean": np.mean(counts, axis=0),
     # "SD": np.std(counts, axis=0),
-    "Median": np.median(counts, axis=0),
+    "Median": np.median(counts, axis=0).round().astype(int),
     "Min": np.min(counts, axis=0),
     "Max": np.max(counts, axis=0),
+    "No observations (%)": np.mean(counts == 0, axis=0) * 100
     # "Total": np.sum(counts, axis=0)
   })
 
@@ -252,7 +253,7 @@ def DiscretizationStatistics(interval_counts):
       * num_intervals
       * counts.shape[1]
     )
-    
+
     observed_entries = np.sum(counts)
 
     # calculates the missing ratio
@@ -264,6 +265,7 @@ def DiscretizationStatistics(interval_counts):
       "Bin size (min)": size,
       "Time steps": num_intervals,
       "Entries per patient": num_intervals * counts.shape[1],
+      "Observed entries per patient": observed_entries / counts.shape[0],
       "Missingness (%)": missing_ratio * 100
     })
 
@@ -290,11 +292,11 @@ def VariableMissingnessStatistics(data, features):
     "Min": np.nanmin(data, axis=(0, 1)),
     "Max": np.nanmax(data, axis=(0, 1)),
     # "P1": np.nanpercentile(data, 1, axis=(0, 1)),
-    "Mean": mean, 
+    "Mean": mean,
     "Median": np.nanmedian(data, axis=(0, 1)),
     # "P99": np.nanpercentile(data, 99, axis=(0, 1)),
-    "SD": std, 
-    "CV (%)": cv  
+    "SD": std,
+    "CV (%)": cv
   })
 
   statistics = statistics.sort_values(
@@ -312,6 +314,17 @@ def CleaningStatistics(cleaning_counts, features):
     cleaning_counts,
     axis=0
   )
+
+  total_existing = existing_counts.sum()
+  total_removed = removed_counts.sum()
+  total_corrected = corrected_counts.sum()
+
+  print(f"Original observations: {total_existing:,}")
+  print(f"Removed observations: {total_removed:,}")
+  print(f"Corrected observations: {total_corrected:,}")
+
+  print(f"Total data loss: {total_removed / total_existing * 100:.4f}%")
+  print(f"Data retained: {(1 - total_removed / total_existing) * 100:.4f}%")
 
   statistics = pd.DataFrame({
     "Variable": features,
