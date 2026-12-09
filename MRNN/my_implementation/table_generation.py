@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from physionet_cleaning import REMOVAL_RULES, CleanDataset, CleanMeasurements
+from physionet_loader import FEATURE_UNITS
 
 NUM_MINUTES = 48 * 60
 
@@ -288,6 +289,7 @@ def VariableMissingnessStatistics(data, features):
 
   statistics = pd.DataFrame({
     "Variable": features,
+    "Unit": [FEATURE_UNITS[feature] for feature in features],
     "Missing (%)": np.isnan(data).mean(axis=(0, 1)) * 100,
     "Min": np.nanmin(data, axis=(0, 1)),
     "Max": np.nanmax(data, axis=(0, 1)),

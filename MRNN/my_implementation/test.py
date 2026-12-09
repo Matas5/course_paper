@@ -78,3 +78,25 @@ for i, feature in enumerate(FEATURES):
         f"{np.nanmin(z_values):10.4f} "
         f"{np.nanmax(z_values):10.4f}"
     )
+
+
+from table_generation import CollectMeasurementCounts
+
+data, patient_ids = load_dataset(
+  directories,
+  interval_size=60,
+  keep_measurement="last",
+  clean=True
+)
+
+_, _, table_data = CollectMeasurementCounts(
+  directories,
+  FEATURES,
+  interval_sizes=[60],
+  value_interval=60,
+  clean=True
+)
+
+np.testing.assert_array_equal(data, table_data)
+
+print("Both preprocessing pipelines produce identical data.")

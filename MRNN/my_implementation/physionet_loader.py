@@ -3,6 +3,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from physionet_cleaning import CleanMeasurements
+
 FEATURES = [
     "DiasABP", "HR", "Na", "Lactate", "NIDiasABP",
     "PaO2", "WBC", "pH", "Albumin", "ALT",
@@ -14,11 +16,50 @@ FEATURES = [
     "Creatinine", "ALP"
 ]
 
+# Measurement units according to PhysioNet 2012 documentation
+FEATURE_UNITS = {
+  "Albumin": "g/dL",
+  "ALP": "IU/L",
+  "ALT": "IU/L",
+  "AST": "IU/L",
+  "Bilirubin": "mg/dL",
+  "BUN": "mg/dL",
+  "Cholesterol": "mg/dL",
+  "Creatinine": "mg/dL",
+  "DiasABP": "mmHg",
+  "FiO2": "Fraction",
+  "GCS": "Score",
+  "Glucose": "mg/dL",
+  "HCO3": "mmol/L",
+  "HCT": "%",
+  "HR": "bpm",
+  "K": "mEq/L",
+  "Lactate": "mmol/L",
+  "Mg": "mmol/L",
+  "MAP": "mmHg",
+  "Na": "mEq/L",
+  "NIDiasABP": "mmHg",
+  "NIMAP": "mmHg",
+  "NISysABP": "mmHg",
+  "PaCO2": "mmHg",
+  "PaO2": "mmHg",
+  "pH": "--",
+  "Platelets": "cells/nL",
+  "RespRate": "breaths/min",
+  "SaO2": "%",
+  "SysABP": "mmHg",
+  "Temp": "°C",
+  "TroponinI": "µg/L",
+  "TroponinT": "µg/L",
+  "Urine": "mL",
+  "WBC": "cells/nL"
+}
+
 # expected output tensor: (4000, 48, 35) (number of patients, number of hours per patient, number of variables/streams)
 
 # default arguments are one hour intervals and the kept measurement is "last"
 # larger intervals reduce sparcity, but sacrifice temporal information
-def load_patient(file_path, interval_size=60, keep_measurement="last"):
+def load_patient(file_path, interval_size=60, keep_measurement="last", clean=True):
 
     df = pd.read_csv(file_path)
 
@@ -40,8 +81,15 @@ def load_patient(file_path, interval_size=60, keep_measurement="last"):
     df = df[df["Parameter"].isin(FEATURES)]
     df = df[df["Hour"].between(0, num_intervals - 1)]
 
-    # Replace missing-value indicators with NaN (most of them don't have -1, but are just missing from the dataset, but this cleans up the few that exist)
+    # Apply data cleaning before aggregation
+    if clean:
+      df = CleanMeasurements(df)
+    
+    # Replace missing-value indicators
     df["Value"] = df["Value"].replace(-1, np.nan)
+    
+    # Retain only valid observations for aggregation
+    df = df.dropna(subset=["Value"])
 
     # Sort measurements chronologically
     df = df.sort_values("Minutes", kind="stable")
@@ -81,7 +129,7 @@ def load_patient(file_path, interval_size=60, keep_measurement="last"):
     return df.to_numpy(dtype=np.float32)
 
 
-def load_dataset(directories, interval_size=60, keep_measurement="last"):
+def load_dataset(directories, interval_size=60, keep_measurement="last", clean=True):
 
   patients = []
   patient_ids = []
@@ -90,7 +138,8 @@ def load_dataset(directories, interval_size=60, keep_measurement="last"):
     files = sorted(Path(directory).glob("*.txt"))
     # patient ID is the file name
     for file in files:
-      patients.append(load_patient(file, interval_size, keep_measurement))
+      patients.append(
+        load_patient(file, interval_size, keep_measurement, clean=clean))
       patient_ids.append(file.stem)
 
   # combines into a three dimensional array
