@@ -298,7 +298,7 @@ def VariableMissingnessStatistics(data, features):
     "Median": np.nanmedian(data, axis=(0, 1)),
     # "P99": np.nanpercentile(data, 99, axis=(0, 1)),
     "SD": std,
-    "CV (%)": cv
+    # "CV (%)": cv
   })
 
   statistics = statistics.sort_values(
