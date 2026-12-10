@@ -23,13 +23,6 @@ def SaveTable(statistics, filename):
     escape=True
   )
 
-  # converts the DataFrame to a csv file for better viewing in the editor
-  statistics.to_csv(
-    output_dir / f"{filename}.csv",
-    index=False,
-    float_format="%.2f"
-  )
-
   # formats a string to print it to terminal
   print(statistics.to_string(
     index=False,
